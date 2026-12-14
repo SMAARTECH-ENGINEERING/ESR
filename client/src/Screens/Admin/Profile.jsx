@@ -1,21 +1,50 @@
 import { useState, useEffect } from 'react';
-import { motion } from 'framer-motion';
-import { User, Mail, Shield, Calendar, KeyRound, Save, Eye, EyeOff } from 'lucide-react';
-import { toast, ToastContainer } from 'react-toastify';
-import 'react-toastify/dist/ReactToastify.css';
-import { Chip } from '@mui/material';
+import {
+  Avatar, Box, Button, Card, Chip, Divider, IconButton, InputAdornment, Paper, Stack, TextField, Typography,
+} from '@mui/material';
+import PersonIcon from '@mui/icons-material/Person';
+import EmailIcon from '@mui/icons-material/Email';
+import ShieldIcon from '@mui/icons-material/Shield';
+import CalendarTodayIcon from '@mui/icons-material/CalendarToday';
+import VpnKeyIcon from '@mui/icons-material/VpnKey';
+import SaveIcon from '@mui/icons-material/Save';
+import VisibilityIcon from '@mui/icons-material/Visibility';
+import VisibilityOffIcon from '@mui/icons-material/VisibilityOff';
 import api from '../../utils/api';
 import { decryptData } from '../localStorageUtils';
+import { VALIDATION } from '../../config/appConfig';
+import { roleColor } from '../../theme/theme';
+import { useAppConfig } from '../../context/AppConfigContext';
+import { useNotify } from '../../context/NotifyContext';
+import PageHeader from '../../Components/Common/PageHeader';
+import SectionCard from '../../Components/Common/SectionCard';
+import LoadingScreen from '../../Components/Common/LoadingScreen';
 
-const ROLE_COLOR = { admin: 'primary', control_room: 'default' };
-const ROLE_LABEL = { admin: 'Administrator', control_room: 'Control Room' };
+const PASSWORD_FIELDS = [
+  { label: 'Current Password', field: 'currentPassword', autoComplete: 'current-password' },
+  { label: 'New Password', field: 'newPassword', autoComplete: 'new-password' },
+  { label: 'Confirm New Password', field: 'confirmPassword', autoComplete: 'new-password' },
+];
+
+const emptyPasswordForm = { currentPassword: '', newPassword: '', confirmPassword: '' };
+
+function InfoRow({ icon, children }) {
+  return (
+    <Stack direction="row" spacing={1.5} alignItems="center" sx={{ color: 'text.secondary', minWidth: 0 }}>
+      {icon}
+      <Typography variant="body2" noWrap>{children}</Typography>
+    </Stack>
+  );
+}
 
 export default function Profile() {
   const local = decryptData();
+  const notify = useNotify();
+  const { roleLabel } = useAppConfig();
   const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [passwordForm, setPasswordForm] = useState({ currentPassword: '', newPassword: '', confirmPassword: '' });
-  const [showPass, setShowPass] = useState({ current: false, new: false, confirm: false });
+  const [passwordForm, setPasswordForm] = useState(emptyPasswordForm);
+  const [showPass, setShowPass] = useState({});
   const [pwdLoading, setPwdLoading] = useState(false);
   const [pwdErrors, setPwdErrors] = useState({});
 
@@ -26,6 +55,7 @@ export default function Profile() {
         if (local?.user) setProfile(local.user);
       })
       .finally(() => setLoading(false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const toggleShow = (field) => setShowPass((p) => ({ ...p, [field]: !p[field] }));
@@ -33,7 +63,7 @@ export default function Profile() {
   const validatePwd = () => {
     const errs = {};
     if (!passwordForm.currentPassword) errs.currentPassword = 'Required';
-    if (passwordForm.newPassword.length < 8) errs.newPassword = 'Minimum 8 characters';
+    if (passwordForm.newPassword.length < VALIDATION.passwordMinLength) errs.newPassword = `Minimum ${VALIDATION.passwordMinLength} characters`;
     if (passwordForm.newPassword !== passwordForm.confirmPassword) errs.confirmPassword = 'Passwords do not match';
     setPwdErrors(errs);
     return Object.keys(errs).length === 0;
@@ -48,157 +78,109 @@ export default function Profile() {
         currentPassword: passwordForm.currentPassword,
         newPassword: passwordForm.newPassword,
       });
-      toast.success('Password changed successfully.');
-      setPasswordForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
+      notify.success('Password changed successfully.');
+      setPasswordForm(emptyPasswordForm);
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Failed to change password.');
+      notify.error(err.response?.data?.message || 'Failed to change password.');
     } finally {
       setPwdLoading(false);
     }
   };
 
-  if (loading) {
-    return (
-      <div className="min-h-screen bg-[#f5f7fb] flex items-center justify-center">
-        <svg className="animate-spin h-8 w-8 text-[#2E3A8C]" viewBox="0 0 24 24" fill="none">
-          <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-          <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z" />
-        </svg>
-      </div>
-    );
-  }
+  if (loading) return <LoadingScreen />;
 
   const user = profile || local?.user || {};
+  const role = roleLabel(user.role);
+
+  const accountInfo = [
+    { label: 'Full Name', value: user.name, icon: <PersonIcon sx={{ fontSize: 16 }} /> },
+    { label: 'Email Address', value: user.email, icon: <EmailIcon sx={{ fontSize: 16 }} /> },
+    { label: 'Role', value: role, icon: <ShieldIcon sx={{ fontSize: 16 }} /> },
+    { label: 'Account ID', value: user._id || user.id, icon: <VpnKeyIcon sx={{ fontSize: 16 }} /> },
+  ];
 
   return (
-    <div className="min-h-screen bg-[#f5f7fb] p-6">
-      <ToastContainer position="top-right" autoClose={3000} />
-      <div className="mx-auto w-full ">
+    <Box>
+      <PageHeader title="My Profile" subtitle="View your account details and manage your password" />
 
-        {/* Header */}
-        <div className="mb-6">
-          <h1 className="text-2xl font-bold text-slate-900">My Profile</h1>
-          <p className="text-sm text-slate-500 mt-1">View your account details and manage your password</p>
-        </div>
+      <Box sx={{ display: 'grid', gap: 3, alignItems: 'start', gridTemplateColumns: { xs: '1fr', lg: '1fr 2fr' } }}>
 
-        <div className="grid gap-6 lg:grid-cols-3">
+        {/* Profile Card */}
+        <Card variant="outlined" sx={{ p: 3, textAlign: 'center' }}>
+          <Avatar sx={{ width: 96, height: 96, mx: 'auto', mb: 2, bgcolor: 'primary.main' }}>
+            <PersonIcon sx={{ fontSize: 48 }} />
+          </Avatar>
+          <Typography variant="h6">{user.name || '—'}</Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>{user.email || '—'}</Typography>
+          <Chip label={role || 'User'} color={roleColor(user.role)} size="small" />
 
-          {/* Profile Card */}
-          <motion.div
-            initial={{ opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="lg:col-span-1 border border-slate-200 bg-white p-6 shadow-[0_4px_20px_rgba(15,23,42,0.05)] flex flex-col items-center text-center"
-          >
-            <div className="w-24 h-24 rounded-full bg-[#2E3A8C] flex items-center justify-center mb-4">
-              <User size={40} className="text-white" />
-            </div>
-            <h2 className="text-xl font-bold text-slate-900">{user.name || '—'}</h2>
-            <p className="text-sm text-slate-500 mb-3">{user.email || '—'}</p>
-            <Chip
-              label={ROLE_LABEL[user.role] || user.role || 'User'}
-              color={ROLE_COLOR[user.role] || 'default'}
-              size="small"
-              sx={{ fontWeight: 600 }}
-            />
+          <Divider sx={{ my: 2.5 }} />
 
-            <div className="mt-6 w-full space-y-3 text-left">
-              <div className="flex items-center gap-3 text-sm text-slate-600 border-t border-slate-100 pt-4">
-                <Mail size={16} className="text-slate-400 flex-shrink-0" />
-                <span className="truncate">{user.email || '—'}</span>
-              </div>
-              <div className="flex items-center gap-3 text-sm text-slate-600">
-                <Shield size={16} className="text-slate-400 flex-shrink-0" />
-                <span>{ROLE_LABEL[user.role] || user.role || '—'}</span>
-              </div>
-              {user.createdAt && (
-                <div className="flex items-center gap-3 text-sm text-slate-600">
-                  <Calendar size={16} className="text-slate-400 flex-shrink-0" />
-                  <span>Joined {new Date(user.createdAt).toLocaleDateString()}</span>
-                </div>
-              )}
-            </div>
-          </motion.div>
+          <Stack spacing={1.5} sx={{ textAlign: 'left' }}>
+            <InfoRow icon={<EmailIcon fontSize="small" />}>{user.email || '—'}</InfoRow>
+            <InfoRow icon={<ShieldIcon fontSize="small" />}>{role || '—'}</InfoRow>
+            {user.createdAt && (
+              <InfoRow icon={<CalendarTodayIcon fontSize="small" />}>
+                Joined {new Date(user.createdAt).toLocaleDateString()}
+              </InfoRow>
+            )}
+          </Stack>
+        </Card>
 
-          {/* Right Column */}
-          <div className="lg:col-span-2 space-y-6">
+        {/* Right Column */}
+        <Stack spacing={3}>
+          <SectionCard title="Account Information">
+            <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' } }}>
+              {accountInfo.map(({ label, value, icon }) => (
+                <Paper key={label} variant="outlined" sx={{ p: 2, bgcolor: 'background.default', minWidth: 0 }}>
+                  <Stack direction="row" spacing={1} alignItems="center" sx={{ color: 'text.disabled', mb: 0.5 }}>
+                    {icon}
+                    <Typography variant="overline" sx={{ lineHeight: 1.4 }}>{label}</Typography>
+                  </Stack>
+                  <Typography variant="body2" fontWeight={600} noWrap>{value || '—'}</Typography>
+                </Paper>
+              ))}
+            </Box>
+          </SectionCard>
 
-            {/* Account Info */}
-            <motion.div
-              initial={{ opacity: 0, y: 16 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.05 }}
-              className="border border-slate-200 bg-white p-6 shadow-[0_4px_20px_rgba(15,23,42,0.05)]"
-            >
-              <h3 className="text-lg font-semibold text-slate-900 mb-5">Account Information</h3>
-              <div className="grid gap-4 sm:grid-cols-2">
-                {[
-                  { label: 'Full Name', value: user.name, icon: <User size={15} /> },
-                  { label: 'Email Address', value: user.email, icon: <Mail size={15} /> },
-                  { label: 'Role', value: ROLE_LABEL[user.role] || user.role, icon: <Shield size={15} /> },
-                  { label: 'Account ID', value: user._id || user.id, icon: <KeyRound size={15} /> },
-                ].map(({ label, value, icon }) => (
-                  <div key={label} className="border border-slate-100 bg-slate-50 rounded-lg p-4">
-                    <div className="flex items-center gap-2 text-slate-400 text-xs font-semibold uppercase tracking-wide mb-1">
-                      {icon} {label}
-                    </div>
-                    <p className="text-sm font-medium text-slate-800 truncate">{value || '—'}</p>
-                  </div>
-                ))}
-              </div>
-            </motion.div>
+          <SectionCard title="Change Password">
+            <Stack component="form" onSubmit={handlePasswordChange} spacing={2} noValidate>
+              {PASSWORD_FIELDS.map(({ label, field, autoComplete }) => (
+                <TextField
+                  key={field}
+                  label={label}
+                  type={showPass[field] ? 'text' : 'password'}
+                  autoComplete={autoComplete}
+                  value={passwordForm[field]}
+                  onChange={(e) => setPasswordForm((p) => ({ ...p, [field]: e.target.value }))}
+                  error={!!pwdErrors[field]}
+                  helperText={pwdErrors[field]}
+                  InputProps={{
+                    endAdornment: (
+                      <InputAdornment position="end">
+                        <IconButton
+                          edge="end"
+                          size="small"
+                          onClick={() => toggleShow(field)}
+                          aria-label={showPass[field] ? 'Hide password' : 'Show password'}
+                        >
+                          {showPass[field] ? <VisibilityOffIcon fontSize="small" /> : <VisibilityIcon fontSize="small" />}
+                        </IconButton>
+                      </InputAdornment>
+                    ),
+                  }}
+                />
+              ))}
 
-            {/* Change Password */}
-            <motion.div
-              initial={{ opacity: 0, y: 16 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.1 }}
-              className="border border-slate-200 bg-white p-6 shadow-[0_4px_20px_rgba(15,23,42,0.05)]"
-            >
-              <h3 className="text-lg font-semibold text-slate-900 mb-5">Change Password</h3>
-              <form onSubmit={handlePasswordChange} className="space-y-4">
-                {[
-                  { label: 'Current Password', field: 'currentPassword', showKey: 'current' },
-                  { label: 'New Password', field: 'newPassword', showKey: 'new' },
-                  { label: 'Confirm New Password', field: 'confirmPassword', showKey: 'confirm' },
-                ].map(({ label, field, showKey }) => (
-                  <div key={field}>
-                    <label className="block text-sm font-medium text-slate-700 mb-1">{label}</label>
-                    <div className="relative">
-                      <input
-                        type={showPass[showKey] ? 'text' : 'password'}
-                        value={passwordForm[field]}
-                        onChange={(e) => setPasswordForm((p) => ({ ...p, [field]: e.target.value }))}
-                        placeholder="••••••••"
-                        className={`w-full px-4 py-2.5 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#2E3A8C] pr-10 transition ${pwdErrors[field] ? 'border-red-400' : 'border-slate-300'}`}
-                      />
-                      <button
-                        type="button"
-                        onClick={() => toggleShow(showKey)}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
-                      >
-                        {showPass[showKey] ? <EyeOff size={16} /> : <Eye size={16} />}
-                      </button>
-                    </div>
-                    {pwdErrors[field] && <p className="text-xs text-red-500 mt-1">{pwdErrors[field]}</p>}
-                  </div>
-                ))}
-
-                <div className="pt-2">
-                  <button
-                    type="submit"
-                    disabled={pwdLoading}
-                    className="flex items-center gap-2 bg-[#2E3A8C] text-white px-6 py-2.5 rounded-lg text-sm font-semibold hover:bg-[#4F68A4] transition disabled:opacity-60"
-                  >
-                    <Save size={14} />
-                    {pwdLoading ? 'Saving...' : 'Update Password'}
-                  </button>
-                </div>
-              </form>
-            </motion.div>
-
-          </div>
-        </div>
-      </div>
-    </div>
+              <Box>
+                <Button type="submit" variant="contained" startIcon={<SaveIcon />} disabled={pwdLoading}>
+                  {pwdLoading ? 'Saving...' : 'Update Password'}
+                </Button>
+              </Box>
+            </Stack>
+          </SectionCard>
+        </Stack>
+      </Box>
+    </Box>
   );
 }

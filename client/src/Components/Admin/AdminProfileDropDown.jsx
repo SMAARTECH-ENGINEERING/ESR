@@ -1,33 +1,33 @@
 import React, { useState } from "react";
 import {
   Avatar,
+  Box,
+  Chip,
+  Divider,
+  IconButton,
+  ListItemIcon,
   Menu,
   MenuItem,
-  Divider,
-  ListItemIcon,
+  Stack,
   Typography,
-  Chip,
 } from "@mui/material";
-
-import { motion } from "framer-motion";
-
-import { PiUserCircleDuotone } from "react-icons/pi";
-import { RiLogoutCircleRLine } from "react-icons/ri";
-import { BiSolidUserCircle } from "react-icons/bi";
-import { MdLockReset } from "react-icons/md";
+import AccountCircleIcon from "@mui/icons-material/AccountCircle";
+import LockResetIcon from "@mui/icons-material/LockReset";
+import LogoutIcon from "@mui/icons-material/Logout";
 
 import { useNavigate } from "react-router-dom";
+import { decryptData } from "../../Screens/localStorageUtils";
+import { useAppConfig } from "../../context/AppConfigContext";
+import { roleColor } from "../../theme/theme";
+import { ROUTES } from "../../config/appConfig";
 
 const AdminProfileDropDown = () => {
   const [anchorEl, setAnchorEl] = useState(null);
   const navigate = useNavigate();
+  const { roleLabel } = useAppConfig();
 
-  const user = {
-    name: "Jagadish Behera",
-    email: "admin@gmail.com",
-    role: "Admin", //  role badge
-    image: "",
-  };
+  // The signed-in user, as stored at login
+  const user = decryptData()?.user || {};
 
   const open = Boolean(anchorEl);
 
@@ -37,123 +37,59 @@ const AdminProfileDropDown = () => {
   const handleLogout = () => {
     handleClose();
     localStorage.clear();
-    navigate("/");
+    navigate(ROUTES.login);
   };
 
   const handleProfile = () => {
     handleClose();
-    navigate("/profile");
-  };
-
-  const handleForgotPassword = () => {
-    handleClose();
-    navigate("/forgot-password");
+    navigate(ROUTES.profile);
   };
 
   return (
     <div>
-      {/* Avatar */}
-      {user.image ? (
-        <Avatar
-          onClick={handleOpen}
-          src={user.image}
-          sx={{
-            width: 42,
-            height: 42,
-            cursor: "pointer",
-            transition: "0.3s",
-            "&:hover": { transform: "scale(1.05)" },
-          }}
-        />
-      ) : (
-        <PiUserCircleDuotone
-          onClick={handleOpen}
-          size={42}
-          className="cursor-pointer transition hover:text-[#2E3A8C]"
-        />
-      )}
+      <IconButton onClick={handleOpen} aria-label="Account menu" sx={{ p: 0.5 }}>
+        <Avatar sx={{ width: 40, height: 40, bgcolor: "primary.main" }}>
+          {user.name?.charAt(0).toUpperCase()}
+        </Avatar>
+      </IconButton>
 
-      {/* Animated Menu */}
       <Menu
         anchorEl={anchorEl}
         open={open}
         onClose={handleClose}
-        PaperProps={{
-          sx: {
-            width: 260,
-            borderRadius: 3,
-            overflow: "hidden",
-            mt: 1,
-          },
-        }}
+        anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
+        transformOrigin={{ vertical: "top", horizontal: "right" }}
+        PaperProps={{ sx: { width: 260, mt: 1 } }}
       >
-        {/*  Framer Motion Wrapper */}
-        <motion.div
-          initial={{ opacity: 0, y: -10, scale: 0.95 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          exit={{ opacity: 0, y: -10, scale: 0.95 }}
-          transition={{ duration: 0.2 }}
-        >
-          {/* Header */}
-          <div className="px-3 py-3 flex flex-col gap-1">
-            <div className="flex items-center justify-between">
-              <Typography fontWeight={600} fontSize={15}>
-                {user.name}
-              </Typography>
+        {/* Header */}
+        <Box sx={{ px: 2, py: 1.5 }}>
+          <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={1}>
+            <Typography fontWeight={700} noWrap>{user.name}</Typography>
+            <Chip label={roleLabel(user.role)} size="small" color={roleColor(user.role)} />
+          </Stack>
+          <Typography variant="body2" color="text.secondary" noWrap>
+            {user.email}
+          </Typography>
+        </Box>
 
-              {/*  Role Badge */}
-              <Chip
-                label={user.role}
-                size="small"
-                color="primary"
-                sx={{
-                  height: 20,
-                  fontSize: 11,
-                  fontWeight: 600,
-                }}
-              />
-            </div>
+        <Divider />
 
-            <Typography variant="body2" color="text.secondary">
-              {user.email}
-            </Typography>
-          </div>
+        <MenuItem onClick={handleProfile} sx={{ py: 1.2 }}>
+          <ListItemIcon><AccountCircleIcon fontSize="small" /></ListItemIcon>
+          Profile
+        </MenuItem>
 
-          <Divider />
+        <MenuItem onClick={handleProfile} sx={{ py: 1.2 }}>
+          <ListItemIcon><LockResetIcon fontSize="small" color="warning" /></ListItemIcon>
+          Change Password
+        </MenuItem>
 
-          {/* Profile */}
-          <MenuItem onClick={handleProfile} sx={{ py: 1.2 }}>
-            <ListItemIcon>
-              <BiSolidUserCircle size={20} />
-            </ListItemIcon>
-            Profile
-          </MenuItem>
+        <Divider />
 
-          {/* Change Password */}
-          <MenuItem onClick={handleForgotPassword} sx={{ py: 1.2 }}>
-            <ListItemIcon>
-              <MdLockReset size={20} color="#f59e0b" />
-            </ListItemIcon>
-            Change Password
-          </MenuItem>
-
-          <Divider />
-
-          {/* Logout */}
-          <MenuItem
-            onClick={handleLogout}
-            sx={{
-              py: 1.2,
-              color: "red",
-              "&:hover": { backgroundColor: "#fff1f2" },
-            }}
-          >
-            <ListItemIcon>
-              <RiLogoutCircleRLine size={20} color="red" />
-            </ListItemIcon>
-            Logout
-          </MenuItem>
-        </motion.div>
+        <MenuItem onClick={handleLogout} sx={{ py: 1.2, color: "error.main" }}>
+          <ListItemIcon><LogoutIcon fontSize="small" color="error" /></ListItemIcon>
+          Logout
+        </MenuItem>
       </Menu>
     </div>
   );

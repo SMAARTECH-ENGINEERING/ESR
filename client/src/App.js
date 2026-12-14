@@ -6,7 +6,6 @@ import AuthLayout    from './Routes/middleware/AuthLayout';
 import RoleGuard     from './Routes/middleware/RoleGuard';
 import Layout        from './Screens/Layout/Layout';
 import NotFound      from './Screens/404';
-import "sweetalert2/dist/sweetalert2.min.css";
 
 const App = () => {
   return (

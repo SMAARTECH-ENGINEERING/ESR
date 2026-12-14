@@ -1,16 +1,7 @@
 import React from 'react';
 import { Navigate } from 'react-router-dom';
 import { decryptData } from '../../Screens/localStorageUtils';
-
-/**
- * Returns the default landing route for a given role.
- * - admin       → /admin/dashboard
- * - control_room → /admin/report  (Live Monitoring)
- */
-export const getDefaultRoute = (role) => {
-  if (role === 'control_room') return '/admin/report';
-  return '/admin/dashboard';
-};
+import { useAppConfig } from '../../context/AppConfigContext';
 
 /**
  * RoleGuard — wraps a protected route.
@@ -23,9 +14,10 @@ export const getDefaultRoute = (role) => {
  * Behaviour:
  *   - If `roles` is null/empty → render children (no role restriction).
  *   - If user's role is in `roles`  → render children.
- *   - Otherwise → redirect to the user's default route.
+ *   - Otherwise → redirect to the user's home screen (from the server config).
  */
 const RoleGuard = ({ children, roles }) => {
+  const { homePathFor } = useAppConfig();
   const userData = decryptData();
   const role = userData?.user?.role;
 
@@ -39,7 +31,7 @@ const RoleGuard = ({ children, roles }) => {
   }
 
   // User doesn't have permission — send them to their own home screen
-  return <Navigate to={getDefaultRoute(role)} replace />;
+  return <Navigate to={homePathFor(role)} replace />;
 };
 
 export default RoleGuard;

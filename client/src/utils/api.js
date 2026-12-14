@@ -1,9 +1,10 @@
 import axios from "axios";
 import { decryptData } from "../Screens/localStorageUtils";
+import { API_BASE_URL, API_TIMEOUT_MS, ROUTES } from "../config/appConfig";
 
 const api = axios.create({
-  baseURL: `${process.env.REACT_APP_API_URL}/api`,
-  timeout: 15000,
+  baseURL: API_BASE_URL,
+  timeout: API_TIMEOUT_MS,
 });
 
 // Request Interceptor
@@ -13,9 +14,6 @@ api.interceptors.request.use(
 
     if (data?.token) {
       config.headers.Authorization = `Bearer ${data.token}`;
-      console.log("✓ Token added to request");
-    } else {
-      console.warn("⚠ No token found in storage");
     }
 
     return config;
@@ -28,10 +26,11 @@ api.interceptors.response.use(
   (response) => response,
 
   (error) => {
-    if (error.response?.status === 401) {
+    // Only an existing session can expire — a failed login must stay on the page to show its error
+    if (error.response?.status === 401 && decryptData()?.token) {
       console.error("❌ 401 Unauthorized - Token invalid or expired");
       localStorage.clear();
-      window.location.href = "/";
+      window.location.href = ROUTES.login;
     }
 
     return Promise.reject(error);

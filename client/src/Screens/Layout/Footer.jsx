@@ -1,33 +1,35 @@
 import React from 'react'
+import { Box, Link, Stack, Typography } from '@mui/material';
+import { useAppConfig } from '../../context/AppConfigContext';
 
 const Footer = () => {
+    const { brand, footer } = useAppConfig();
     const currentYear = new Date().getFullYear();
 
     return (
-        <React.Fragment>
-            <footer className="footer bg-white shadow text-[#7f8296] px-5 py-4 mb-4">
-                <div className="container mx-auto">
-                    <div className="flex justify-between">
-                        <div className="md:w-1/2 text-center md:text-left mb-4 md:mb-0">
-                            {currentYear} © <span className='text-[#2E3A8C]'>
-                                STPL- WATER TANK
-                            </span>.
-                        </div>
-                        <div className="md:w-1/2 text-center md:text-right">
-                            <div className="text-sm d-none d-sm-block">
-                                Design & Develop by
-                                <a
-                                    href="https://www.linkedin.com/in/jagadish-behera-957635217/"
-                                    target='blank'
-                                    className="ms-1 underline text-[#fe8740]">
-                                    Jagadish Behera
-                                </a>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </footer>
-        </React.Fragment>
+        <Box
+            component="footer"
+            sx={{ bgcolor: 'background.paper', borderTop: 1, borderColor: 'divider', px: 3, py: 2 }}
+        >
+            <Stack
+                direction={{ xs: 'column', md: 'row' }}
+                justifyContent="space-between"
+                alignItems="center"
+                spacing={1}
+            >
+                <Typography variant="body2" color="text.secondary">
+                    {currentYear} © <Box component="span" sx={{ color: 'primary.main' }}>{brand.productName}</Box>.
+                </Typography>
+                {footer?.developerName && (
+                    <Typography variant="body2" color="text.secondary">
+                        {footer.developerLabel}{' '}
+                        <Link href={footer.developerUrl} target="_blank" rel="noopener noreferrer" color="secondary">
+                            {footer.developerName}
+                        </Link>
+                    </Typography>
+                )}
+            </Stack>
+        </Box>
     )
 }
 

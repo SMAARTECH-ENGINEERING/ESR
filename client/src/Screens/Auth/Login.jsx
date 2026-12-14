@@ -1,14 +1,19 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import VisibilityIcon from "@mui/icons-material/Visibility";
+import VisibilityOffIcon from "@mui/icons-material/VisibilityOff";
 import logo from "../../Assets/Logos/logo1.webp";
 import lgnBg from "../../Assets/Login/bg.png";
 import LeftSection from "../../Components/Login/LeftSection";
 
 import api from "../../utils/api";
 import { encryptData } from "../localStorageUtils";
+import { useAppConfig } from "../../context/AppConfigContext";
 
+// This screen keeps its original Tailwind design; only its text comes from the server config.
 const Login = () => {
   const navigate = useNavigate();
+  const { login, homePathFor } = useAppConfig();
 
   const [formData, setFormData] = useState({
     email: "",
@@ -17,6 +22,7 @@ const Login = () => {
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
 
   // Handle Input Change
   const handleChange = (e) => {
@@ -39,13 +45,10 @@ const Login = () => {
         password: formData.password,
       });
 
-      console.log("SUCCESS", response.data);
-
       if (response.data?.data?.token) {
         encryptData(response.data.data);
         // Redirect to role-appropriate home screen
-        const role = response.data.data.user?.role;
-        navigate(role === 'control_room' ? '/admin/report' : '/admin/dashboard');
+        navigate(homePathFor(response.data.data.user?.role));
       } else {
         setError("Invalid response from server. Please try again.");
       }
@@ -60,7 +63,7 @@ const Login = () => {
   return (
     <div className="min-h-screen grid grid-cols-1 md:grid-cols-2">
       {/* Left Side */}
-      <LeftSection logo={logo} />
+      <LeftSection logo={logo} slides={login.slides} intervalMs={login.slideIntervalMs} />
 
       {/* Right Side */}
       <div
@@ -68,12 +71,12 @@ const Login = () => {
         style={{ backgroundImage: `url(${lgnBg})` }}
       >
         <div className="bg-white rounded-xl shadow-lg p-8 w-full max-w-md">
-          <h2 className="text-xl font-semibold mb-1">Welcome to our CRM</h2>
+          <h2 className="text-xl font-semibold mb-1">{login.heading}</h2>
 
-          <h3 className="text-2xl font-bold mb-4">Log In Now</h3>
+          <h3 className="text-2xl font-bold mb-4">{login.title}</h3>
 
           <p className="text-gray-500 mb-6">
-            Enter your details to proceed further
+            {login.subtitle}
           </p>
 
           {/* Error Message */}
@@ -98,16 +101,25 @@ const Login = () => {
             </div>
 
             {/* Password */}
-            <div>
+            <div className="relative">
               <input
-                type="password"
+                type={showPassword ? "text" : "password"}
                 name="password"
                 placeholder="Password"
                 value={formData.password}
                 onChange={handleChange}
                 required
-                className="w-full px-4 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-400"
+                className="w-full px-4 py-2 pr-11 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-400"
               />
+              <button
+                type="button"
+                onClick={() => setShowPassword((v) => !v)}
+                aria-label={showPassword ? "Hide password" : "Show password"}
+                title={showPassword ? "Hide password" : "Show password"}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+              >
+                {showPassword ? <VisibilityOffIcon fontSize="small" /> : <VisibilityIcon fontSize="small" />}
+              </button>
             </div>
 
             {/* Remember */}

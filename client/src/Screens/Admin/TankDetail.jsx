@@ -1,96 +1,140 @@
-import { useEffect, useState, useCallback, useRef } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
-import { motion } from 'framer-motion';
+import { useEffect, useState, useCallback, useRef } from "react";
+import { useParams, useNavigate } from "react-router-dom";
 import {
-  ResponsiveContainer, ComposedChart, Area, Line,
-  XAxis, YAxis, Tooltip, CartesianGrid, Legend,
-} from 'recharts';
-import { Wifi, WifiOff, MapPin, Cpu, ArrowLeft, RefreshCw, Droplets, Activity, Gauge } from 'lucide-react';
-import io from 'socket.io-client';
-import { ToastContainer } from 'react-toastify';
-import 'react-toastify/dist/ReactToastify.css';
-import api from '../../utils/api';
-import { FLOW_UNIT, VOLUME_UNIT, toM3h, toM3, fmtFlow, fmtVolume } from '../../utils/units';
-import ReadingsTable from '../../Components/Admin/ReadingsTable';
+  Alert,
+  Box,
+  Button,
+  Chip,
+  Paper,
+  Stack,
+  TextField,
+  ToggleButton,
+  ToggleButtonGroup,
+  Typography,
+} from "@mui/material";
+import { useTheme } from "@mui/material/styles";
+import {
+  ResponsiveContainer,
+  ComposedChart,
+  Area,
+  Line,
+  XAxis,
+  YAxis,
+  Tooltip,
+  CartesianGrid,
+  Legend,
+} from "recharts";
+import PlaceIcon from "@mui/icons-material/Place";
+import MemoryIcon from "@mui/icons-material/Memory";
+import ArrowBackIcon from "@mui/icons-material/ArrowBack";
+import RefreshIcon from "@mui/icons-material/Refresh";
+import WaterDropIcon from "@mui/icons-material/WaterDrop";
+import ShowChartIcon from "@mui/icons-material/ShowChart";
+import SpeedIcon from "@mui/icons-material/Speed";
+import FiberManualRecordIcon from "@mui/icons-material/FiberManualRecord";
+import io from "socket.io-client";
+import api from "../../utils/api";
+import {
+  FLOW_UNIT,
+  VOLUME_UNIT,
+  toM3h,
+  toM3,
+  fmtFlow,
+  fmtVolume,
+} from "../../utils/units";
+import {
+  API_URL,
+  CHART_CUSTOM_MAX_DAYS,
+  CHART_RANGES,
+  REFRESH_MS,
+} from "../../config/appConfig";
+import ReadingsTable from "../../Components/Admin/ReadingsTable";
+import PageHeader from "../../Components/Common/PageHeader";
+import StatCard from "../../Components/Common/StatCard";
+import SectionCard from "../../Components/Common/SectionCard";
+import ChartBox from "../../Components/Common/ChartBox";
+import StatusChip from "../../Components/Common/StatusChip";
+import LoadingScreen from "../../Components/Common/LoadingScreen";
 
-const RANGES = [
-  { key: 'day',     label: '1 Day' },
-  { key: 'week',    label: '1 Week' },
-  { key: 'month',   label: '1 Month' },
-  { key: '4months', label: '4 Months' },
-  { key: 'custom',  label: 'Custom' },
-];
-
-const RANGE_TITLE = {
-  day: 'Last 24 hours', week: 'Last 7 days', month: 'Last 30 days', '4months': 'Last 4 months',
-};
+const DEFAULT_RANGE = CHART_RANGES[0].key;
+const MS_PER_DAY = 86400000;
 
 const todayInput = () => {
   const d = new Date();
-  const pad = (n) => String(n).padStart(2, '0');
+  const pad = (n) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 };
 
 // Axis label detail depends on bucket size
 const formatBucket = (t, bucketMinutes) => {
   const d = new Date(t);
-  if (bucketMinutes <= 5) return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  if (bucketMinutes <= 30) return d.toLocaleString([], { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
-  if (bucketMinutes <= 120) return d.toLocaleString([], { day: '2-digit', month: 'short', hour: '2-digit' });
-  return d.toLocaleDateString([], { day: '2-digit', month: 'short' });
+  if (bucketMinutes <= 5)
+    return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  if (bucketMinutes <= 30)
+    return d.toLocaleString([], {
+      day: "2-digit",
+      month: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  if (bucketMinutes <= 120)
+    return d.toLocaleString([], {
+      day: "2-digit",
+      month: "short",
+      hour: "2-digit",
+    });
+  return d.toLocaleDateString([], { day: "2-digit", month: "short" });
 };
-
-const STATUS_BG = {
-  online: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-  offline: 'bg-red-50 text-red-700 border-red-200',
-  inactive: 'bg-slate-50 text-slate-500 border-slate-200',
-};
-
-function MetricCard({ label, value, unit, sub, icon, gradient, index }) {
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 16 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ delay: index * 0.07 }}
-      className={`border border-slate-200/80 bg-gradient-to-br ${gradient} p-6 shadow-[0_4px_20px_rgba(15,23,42,0.06)] group transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_12px_28px_rgba(15,23,42,0.1)]`}
-    >
-      <div className="flex items-start justify-between mb-4">
-        <div className="w-12 h-12 rounded-xl flex items-center justify-center bg-white/70 shadow-sm">
-          {icon}
-        </div>
-        {sub && (
-          <span className="text-xs font-semibold text-slate-500 bg-white/70 px-2 py-1 rounded-full border border-white/80">
-            {sub}
-          </span>
-        )}
-      </div>
-      <p className="text-xs font-semibold uppercase tracking-widest text-slate-500 mb-1">{label}</p>
-      <p className="text-4xl font-black text-slate-900 tracking-tight">
-        {value ?? '—'}
-        {value != null && <span className="ml-1.5 text-lg font-medium text-slate-400">{unit}</span>}
-      </p>
-    </motion.div>
-  );
-}
 
 const CustomTooltip = ({ active, payload }) => {
   if (!active || !payload?.length) return null;
   const p = payload[0].payload;
   return (
-    <div className="bg-white border border-slate-200 rounded-xl shadow-lg px-4 py-3 text-xs space-y-0.5">
-      <p className="text-slate-500 font-semibold mb-1.5">{new Date(p.t).toLocaleString()}</p>
-      <p className="font-bold text-[#2E3A8C]">Avg Flow: {p.flowAvg ?? '—'} {FLOW_UNIT}</p>
-      <p className="text-slate-500">Max Flow: {p.flowMax ?? '—'} {FLOW_UNIT}</p>
-      <p className="font-bold text-emerald-600">Totalizer: {fmtVolume(p.totalizer) ?? '—'} {VOLUME_UNIT}</p>
-      {p.level != null && <p className="text-amber-600">Water Level: {p.level}%</p>}
-      <p className="text-slate-400">{p.count} reading{p.count === 1 ? '' : 's'}</p>
-    </div>
+    <Paper elevation={4} sx={{ px: 2, py: 1.5 }}>
+      <Typography
+        variant="caption"
+        color="text.secondary"
+        fontWeight={700}
+        display="block"
+        sx={{ mb: 0.5 }}
+      >
+        {new Date(p.t).toLocaleString()}
+      </Typography>
+      <Typography
+        variant="caption"
+        color="primary"
+        fontWeight={700}
+        display="block"
+      >
+        Avg Flow: {p.flowAvg ?? "—"} {FLOW_UNIT}
+      </Typography>
+      <Typography variant="caption" color="text.secondary" display="block">
+        Max Flow: {p.flowMax ?? "—"} {FLOW_UNIT}
+      </Typography>
+      <Typography
+        variant="caption"
+        color="success.main"
+        fontWeight={700}
+        display="block"
+      >
+        Totalizer: {fmtVolume(p.totalizer) ?? "—"} {VOLUME_UNIT}
+      </Typography>
+      {p.level != null && (
+        <Typography variant="caption" color="warning.main" display="block">
+          Water Level: {p.level}%
+        </Typography>
+      )}
+      <Typography variant="caption" color="text.disabled" display="block">
+        {p.count} reading{p.count === 1 ? "" : "s"}
+      </Typography>
+    </Paper>
   );
 };
 
 export default function TankDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const theme = useTheme();
 
   const [tank, setTank] = useState(null);
   const [latestData, setLatestData] = useState(null);
@@ -100,8 +144,8 @@ export default function TankDetail() {
   const [lastUpdated, setLastUpdated] = useState(null);
 
   // Chart range
-  const [range, setRange] = useState('day');
-  const [customFrom, setCustomFrom] = useState('');
+  const [range, setRange] = useState(DEFAULT_RANGE);
+  const [customFrom, setCustomFrom] = useState("");
   const [customTo, setCustomTo] = useState(todayInput());
   const [appliedCustom, setAppliedCustom] = useState(null);
   const [chart, setChart] = useState({ points: [], bucketMinutes: 5 });
@@ -119,47 +163,59 @@ export default function TankDetail() {
       setLatestData(ld);
       setLastUpdated(new Date());
     } catch (err) {
-      setError(err?.response?.data?.message || 'Failed to load tank data.');
+      setError(err?.response?.data?.message || "Failed to load tank data.");
     } finally {
       setLoading(false);
     }
   }, [id]);
 
-  useEffect(() => { fetchDetail(); }, [fetchDetail]);
+  useEffect(() => {
+    fetchDetail();
+  }, [fetchDetail]);
 
-  const fetchChart = useCallback(async ({ silent = false } = {}) => {
-    if (range === 'custom' && !appliedCustom) return;
-    try {
-      if (!silent) setChartLoading(true);
-      setChartError(null);
-      const params = range === 'custom'
-        ? {
-          from: new Date(`${appliedCustom.from}T00:00:00`).toISOString(),
-          to: new Date(`${appliedCustom.to}T23:59:59.999`).toISOString(),
-        }
-        : { range };
-      params.tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
-      const res = await api.get(`/iot/chart/${id}`, { params });
-      const { points, bucketMinutes } = res.data.data;
-      setChart({
-        bucketMinutes,
-        points: points.map((p) => ({
-          ...p,
-          flowAvg: toM3h(p.flowAvg),
-          flowMax: toM3h(p.flowMax),
-          totalizer: toM3(p.totalizer),
-          label: formatBucket(p.t, bucketMinutes),
-        })),
-      });
-      lastChartFetch.current = Date.now();
-    } catch (err) {
-      setChartError(err?.response?.data?.errors?.join(', ') || err?.response?.data?.message || 'Failed to load chart.');
-    } finally {
-      if (!silent) setChartLoading(false);
-    }
-  }, [id, range, appliedCustom]);
+  const fetchChart = useCallback(
+    async ({ silent = false } = {}) => {
+      if (range === "custom" && !appliedCustom) return;
+      try {
+        if (!silent) setChartLoading(true);
+        setChartError(null);
+        const params =
+          range === "custom"
+            ? {
+                from: new Date(`${appliedCustom.from}T00:00:00`).toISOString(),
+                to: new Date(`${appliedCustom.to}T23:59:59.999`).toISOString(),
+              }
+            : { range };
+        params.tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+        const res = await api.get(`/iot/chart/${id}`, { params });
+        const { points, bucketMinutes } = res.data.data;
+        setChart({
+          bucketMinutes,
+          points: points.map((p) => ({
+            ...p,
+            flowAvg: toM3h(p.flowAvg),
+            flowMax: toM3h(p.flowMax),
+            totalizer: toM3(p.totalizer),
+            label: formatBucket(p.t, bucketMinutes),
+          })),
+        });
+        lastChartFetch.current = Date.now();
+      } catch (err) {
+        setChartError(
+          err?.response?.data?.errors?.join(", ") ||
+            err?.response?.data?.message ||
+            "Failed to load chart.",
+        );
+      } finally {
+        if (!silent) setChartLoading(false);
+      }
+    },
+    [id, range, appliedCustom],
+  );
 
-  useEffect(() => { fetchChart(); }, [fetchChart]);
+  useEffect(() => {
+    fetchChart();
+  }, [fetchChart]);
 
   // Keep the live chart fresh without reloading on every single reading
   const fetchChartRef = useRef(fetchChart);
@@ -168,10 +224,15 @@ export default function TankDetail() {
   rangeRef.current = range;
 
   const applyCustomRange = () => {
-    if (!customFrom || !customTo) return setChartError('Select both From and To dates.');
-    if (customFrom > customTo) return setChartError('"From" date must be before "To" date.');
-    const days = (new Date(customTo) - new Date(customFrom)) / 86400000 + 1;
-    if (days > 120) return setChartError('Custom range can be at most 120 days.');
+    if (!customFrom || !customTo)
+      return setChartError("Select both From and To dates.");
+    if (customFrom > customTo)
+      return setChartError('"From" date must be before "To" date.');
+    const days = (new Date(customTo) - new Date(customFrom)) / MS_PER_DAY + 1;
+    if (days > CHART_CUSTOM_MAX_DAYS)
+      return setChartError(
+        `Custom range can be at most ${CHART_CUSTOM_MAX_DAYS} days.`,
+      );
     setAppliedCustom({ from: customFrom, to: customTo });
     return undefined;
   };
@@ -179,15 +240,15 @@ export default function TankDetail() {
   // Socket.IO — real-time updates
   useEffect(() => {
     if (!id) return;
-    const socket = io(process.env.REACT_APP_API_URL || '', { transports: ['websocket'] });
+    const socket = io(API_URL, { transports: ["websocket"] });
 
-    socket.on('connect', () => {
+    socket.on("connect", () => {
       setLiveConnected(true);
-      socket.emit('subscribe:tank', id);
+      socket.emit("subscribe:tank", id);
     });
-    socket.on('disconnect', () => setLiveConnected(false));
+    socket.on("disconnect", () => setLiveConnected(false));
 
-    socket.on('tank:data', (data) => {
+    socket.on("tank:data", (data) => {
       if (data.tankId !== id) return;
       setLatestData({
         flowRate: data.flowRate,
@@ -196,265 +257,311 @@ export default function TankDetail() {
         timestamp: data.timestamp,
       });
       setLastUpdated(new Date());
-      // 1-day view: refresh the chart at most once a minute
-      if (rangeRef.current === 'day' && Date.now() - lastChartFetch.current > 60000) {
+      // Default (1-day) view: refresh the chart at most once per interval
+      if (
+        rangeRef.current === DEFAULT_RANGE &&
+        Date.now() - lastChartFetch.current > REFRESH_MS.liveChart
+      ) {
         fetchChartRef.current({ silent: true });
       }
-      setTank((prev) => prev ? { ...prev, status: data.status, lastSeen: data.lastSeen } : prev);
+      setTank((prev) =>
+        prev ? { ...prev, status: data.status, lastSeen: data.lastSeen } : prev,
+      );
     });
 
-    socket.on('tank:status', (data) => {
+    socket.on("tank:status", (data) => {
       if (data.tankId !== id) return;
-      setTank((prev) => prev ? { ...prev, status: data.status } : prev);
+      setTank((prev) => (prev ? { ...prev, status: data.status } : prev));
     });
 
     return () => {
-      socket.emit('unsubscribe:tank', id);
+      socket.emit("unsubscribe:tank", id);
       socket.disconnect();
     };
   }, [id]);
 
-  if (loading) {
-    return (
-      <div className="min-h-screen bg-[#f5f7fb] flex items-center justify-center">
-        <div className="flex flex-col items-center gap-3 text-slate-500">
-          <svg className="animate-spin h-8 w-8 text-[#2E3A8C]" viewBox="0 0 24 24" fill="none">
-            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z" />
-          </svg>
-          <p className="text-sm font-medium">Loading tank data...</p>
-        </div>
-      </div>
-    );
-  }
+  if (loading) return <LoadingScreen label="Loading tank data..." />;
 
   if (error || !tank) {
     return (
-      <div className="min-h-screen bg-[#f5f7fb] flex items-center justify-center">
-        <div className="text-center">
-          <p className="text-red-500 font-medium mb-4">{error || 'Tank not found.'}</p>
-          <button onClick={() => navigate(-1)} className="text-sm text-[#2E3A8C] hover:underline flex items-center gap-1 mx-auto">
-            <ArrowLeft size={14} /> Go Back
-          </button>
-        </div>
-      </div>
+      <Stack
+        alignItems="center"
+        justifyContent="center"
+        spacing={2}
+        sx={{ minHeight: "60vh" }}
+      >
+        <Typography color="error" fontWeight={600}>
+          {error || "Tank not found."}
+        </Typography>
+        <Button startIcon={<ArrowBackIcon />} onClick={() => navigate(-1)}>
+          Go Back
+        </Button>
+      </Stack>
     );
   }
 
-  const status = tank.status || 'inactive';
+  const status = tank.status || "inactive";
+  const rangeTitle = CHART_RANGES.find((r) => r.key === range)?.title;
+  const axisTick = { fill: theme.palette.chart.axis, fontSize: 10 };
+  const axisLabel = { fill: theme.palette.text.disabled, fontSize: 10 };
+  const primary = theme.palette.primary.main;
+  const success = theme.palette.success.main;
 
   return (
-    <div className="min-h-screen bg-[#f5f7fb] p-6">
-      <ToastContainer position="top-right" autoClose={3000} />
-      <div className="mx-auto w-full">
-
-        {/* Header */}
-        <div className="mb-6 flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
-          <div>
-            {/* <button
-              onClick={() => navigate(-1)}
-              className="flex items-center gap-1 text-sm text-slate-500 hover:text-[#2E3A8C] mb-2 transition"
+    <Box>
+      <PageHeader
+        title={tank.tankName}
+        subtitle={
+          <Stack
+            component="span"
+            direction="row"
+            spacing={2}
+            alignItems="center"
+            flexWrap="wrap"
+            useFlexGap
+          >
+            <Stack
+              component="span"
+              direction="row"
+              spacing={0.5}
+              alignItems="center"
             >
-              <ArrowLeft size={14} /> Back
-            </button> */}
-            <h1 className="text-2xl font-bold text-slate-900">{tank.tankName}</h1>
-            <div className="mt-1.5 flex flex-wrap items-center gap-3 text-sm text-slate-500">
-              <span className="flex items-center gap-1"><MapPin size={13} /> {tank.location}</span>
-              <span className="flex items-center gap-1"><Cpu size={13} /> {tank.deviceId}</span>
-            </div>
+              <PlaceIcon sx={{ fontSize: 16 }} /> {tank.location}
+            </Stack>
+            <Stack
+              component="span"
+              direction="row"
+              spacing={0.5}
+              alignItems="center"
+            >
+              <MemoryIcon sx={{ fontSize: 16 }} /> {tank.deviceId}
+            </Stack>
             {lastUpdated && (
-              <p className="text-xs text-slate-400 mt-1">Last updated: {lastUpdated.toLocaleTimeString()}</p>
+              <Typography
+                component="span"
+                variant="caption"
+                color="text.disabled"
+              >
+                Last updated: {lastUpdated.toLocaleTimeString()}
+              </Typography>
             )}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            {/* Live pulse */}
-            <span className={`flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-full border ${liveConnected ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-50 text-slate-500 border-slate-200'}`}>
-              <span className={`w-2 h-2 rounded-full ${liveConnected ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'}`} />
-              {liveConnected ? 'Live' : 'Disconnected'}
-            </span>
-
-            {/* Status */}
-            <span className={`flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-full border ${STATUS_BG[status]}`}>
-              {status === 'online' ? <Wifi size={11} /> : <WifiOff size={11} />}
-              {status.charAt(0).toUpperCase() + status.slice(1)}
-            </span>
-
-            <button
-              onClick={() => { fetchDetail(); fetchChart(); }}
-              className="flex items-center gap-1.5 border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-600 rounded-lg hover:border-[#2E3A8C] hover:text-[#2E3A8C] transition"
+          </Stack>
+        }
+        actions={
+          <>
+            <Chip
+              size="small"
+              variant="outlined"
+              color={liveConnected ? "success" : "neutral"}
+              icon={<FiberManualRecordIcon sx={{ fontSize: 12 }} />}
+              label={liveConnected ? "Live" : "Disconnected"}
+            />
+            <StatusChip status={status} />
+            <Button
+              size="small"
+              variant="outlined"
+              startIcon={<RefreshIcon />}
+              onClick={() => {
+                fetchDetail();
+                fetchChart();
+              }}
             >
-              <RefreshCw size={13} /> Refresh
-            </button>
-          </div>
-        </div>
+              Refresh
+            </Button>
+          </>
+        }
+      />
 
-        {/* 3 Metric Cards */}
-        <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
-          <MetricCard
-            label="Flow Rate"
-            value={fmtFlow(latestData?.flowRate)}
-            unit={FLOW_UNIT}
-            sub="Live"
-            icon={<Droplets size={22} className="text-[#2E3A8C]" />}
-            gradient="from-blue-50 to-cyan-100"
-            index={0}
-          />
-          <MetricCard
-            label="Totalizer"
-            value={fmtVolume(latestData?.totalizer)}
-            unit={VOLUME_UNIT}
-            sub="Cumulative"
-            icon={<Activity size={22} className="text-emerald-600" />}
-            gradient="from-emerald-50 to-green-100"
-            index={1}
-          />
-          <MetricCard
-            label="Water Level"
-            value={latestData?.waterLevelPercent != null ? Number(latestData.waterLevelPercent).toFixed(1) : null}
-            unit="%"
-            sub="Transmitter"
-            icon={<Gauge size={22} className="text-amber-600" />}
-            gradient="from-amber-50 to-orange-100"
-            index={2}
-          />
-        </div>
+      {/* 3 Metric Cards */}
+      <Box
+        sx={{
+          display: "grid",
+          gap: 2.5,
+          gridTemplateColumns: {
+            xs: "1fr",
+            sm: "repeat(2, 1fr)",
+            xl: "repeat(2, 1fr)",
+          },
+        }}
+      >
+        <StatCard
+          label="Flow Rate"
+          value={fmtFlow(latestData?.flowRate)}
+          unit={FLOW_UNIT}
+          badge="Live"
+          icon={<WaterDropIcon />}
+          color="primary"
+        />
+        <StatCard
+          label="Totalizer"
+          value={fmtVolume(latestData?.totalizer)}
+          unit={VOLUME_UNIT}
+          badge="Cumulative"
+          icon={<ShowChartIcon />}
+          color="success"
+        />
+        
+      </Box>
 
-        {/* Flow / Totalizer chart with selectable range */}
-        <div className="mt-8 border border-slate-200 bg-white p-6 shadow-[0_4px_20px_rgba(15,23,42,0.05)]">
-          <div className="mb-5 flex flex-col xl:flex-row xl:items-start justify-between gap-4">
-            <div>
-              <h3 className="text-xl font-semibold text-slate-900">Flow & Totalizer</h3>
-              <p className="text-sm text-slate-500 mt-1">
-                {range === 'custom'
-                  ? (appliedCustom ? `${new Date(appliedCustom.from).toLocaleDateString()} – ${new Date(appliedCustom.to).toLocaleDateString()}` : 'Pick a date range')
-                  : RANGE_TITLE[range]}
-                {' · '}
-                {chart.bucketMinutes < 60 ? `${chart.bucketMinutes}-minute` : `${chart.bucketMinutes / 60}-hour`} averages
-              </p>
-            </div>
+      {/* Flow / Totalizer chart with selectable range */}
+      <SectionCard
+        sx={{ mt: 3 }}
+        title="Flow & Totalizer"
+        subtitle={[
+          range === "custom"
+            ? appliedCustom
+              ? `${new Date(appliedCustom.from).toLocaleDateString()} – ${new Date(appliedCustom.to).toLocaleDateString()}`
+              : "Pick a date range"
+            : rangeTitle,
+          `${chart.bucketMinutes < 60 ? `${chart.bucketMinutes}-minute` : `${chart.bucketMinutes / 60}-hour`} averages`,
+        ].join(" · ")}
+      >
+        <Stack spacing={1.5} sx={{ mb: 2 }} alignItems="flex-start">
+          <ToggleButtonGroup
+            exclusive
+            size="small"
+            color="primary"
+            value={range}
+            onChange={(_, value) => {
+              if (value) {
+                setChartError(null);
+                setRange(value);
+              }
+            }}
+          >
+            {CHART_RANGES.map((r) => (
+              <ToggleButton key={r.key} value={r.key} sx={{ px: 2 }}>
+                {r.label}
+              </ToggleButton>
+            ))}
+          </ToggleButtonGroup>
 
-            <div className="flex flex-col items-start xl:items-end gap-2">
-              <div className="inline-flex flex-wrap rounded-lg border border-slate-300 overflow-hidden">
-                {RANGES.map((r) => (
-                  <button
-                    key={r.key}
-                    type="button"
-                    onClick={() => { setChartError(null); setRange(r.key); }}
-                    className={`px-4 py-1.5 text-sm font-semibold transition border-r border-slate-300 last:border-r-0 ${
-                      range === r.key ? 'bg-[#2E3A8C] text-white' : 'bg-white text-slate-600 hover:bg-slate-50'
-                    }`}
-                  >
-                    {r.label}
-                  </button>
-                ))}
-              </div>
-
-              {range === 'custom' && (
-                <div className="flex flex-wrap items-end gap-2">
-                  <div>
-                    <label className="block text-xs text-slate-500 mb-0.5">From</label>
-                    <input type="date" value={customFrom} max={customTo || todayInput()} onChange={(e) => setCustomFrom(e.target.value)}
-                      className="text-sm border border-slate-300 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-[#2E3A8C]" />
-                  </div>
-                  <div>
-                    <label className="block text-xs text-slate-500 mb-0.5">To</label>
-                    <input type="date" value={customTo} min={customFrom} max={todayInput()} onChange={(e) => setCustomTo(e.target.value)}
-                      className="text-sm border border-slate-300 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-[#2E3A8C]" />
-                  </div>
-                  <button type="button" onClick={applyCustomRange}
-                    className="bg-[#2E3A8C] text-white px-4 py-1.5 rounded-lg text-sm font-semibold hover:bg-[#4F68A4] transition">
-                    Apply
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
-
-          {chartError && <p className="mb-3 text-sm text-red-500">{chartError}</p>}
-
-          {chartLoading ? (
-            <div className="h-80 flex items-center justify-center text-slate-400 border border-slate-100 bg-[#f8fbff] rounded">
-              <RefreshCw size={22} className="animate-spin" />
-            </div>
-          ) : chart.points.length > 0 ? (
-            <div className="h-80 rounded border border-slate-100 bg-[#f8fbff] p-4">
-              <ResponsiveContainer width="100%" height="100%">
-                <ComposedChart data={chart.points}>
-                  <defs>
-                    <linearGradient id="flowAreaGrad" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#2E3A8C" stopOpacity={0.25} />
-                      <stop offset="95%" stopColor="#2E3A8C" stopOpacity={0} />
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
-                  <XAxis
-                    dataKey="label"
-                    tick={{ fill: '#64748b', fontSize: 10 }}
-                    axisLine={false}
-                    tickLine={false}
-                    interval="preserveStartEnd"
-                    minTickGap={24}
-                  />
-                  <YAxis
-                    yAxisId="left"
-                    tick={{ fill: '#64748b', fontSize: 10 }}
-                    axisLine={false}
-                    tickLine={false}
-                    label={{ value: FLOW_UNIT, angle: -90, position: 'insideLeft', fill: '#94a3b8', fontSize: 10, dx: -4 }}
-                  />
-                  <YAxis
-                    yAxisId="right"
-                    orientation="right"
-                    tick={{ fill: '#64748b', fontSize: 10 }}
-                    axisLine={false}
-                    tickLine={false}
-                    label={{ value: VOLUME_UNIT, angle: 90, position: 'insideRight', fill: '#94a3b8', fontSize: 10, dx: 4 }}
-                  />
-                  <Tooltip content={<CustomTooltip />} />
-                  <Legend
-                    wrapperStyle={{ fontSize: 12, paddingTop: 12 }}
-                    formatter={(v) => <span className="text-slate-600 font-medium">{v}</span>}
-                  />
-                  <Area
-                    yAxisId="left"
-                    type="monotone"
-                    dataKey="flowAvg"
-                    name="Flow Rate (avg)"
-                    stroke="#2E3A8C"
-                    strokeWidth={2.5}
-                    fill="url(#flowAreaGrad)"
-                    dot={false}
-                    activeDot={{ r: 5, fill: '#2E3A8C' }}
-                  />
-                  <Line
-                    yAxisId="right"
-                    type="monotone"
-                    dataKey="totalizer"
-                    name="Totalizer"
-                    stroke="#10b981"
-                    strokeWidth={2}
-                    dot={false}
-                    activeDot={{ r: 5, fill: '#10b981' }}
-                  />
-                </ComposedChart>
-              </ResponsiveContainer>
-            </div>
-          ) : (
-            <div className="h-80 flex flex-col items-center justify-center text-slate-400 border border-slate-100 bg-[#f8fbff] rounded">
-              <Activity size={32} className="mb-3 opacity-30" />
-              <p className="text-sm">No readings in this period</p>
-              <p className="text-xs mt-1">Try a longer range, or check that the device is sending data</p>
-            </div>
+          {range === "custom" && (
+            <Stack
+              direction="row"
+              spacing={1}
+              alignItems="center"
+              flexWrap="wrap"
+              useFlexGap
+            >
+              <TextField
+                type="date"
+                label="From"
+                value={customFrom}
+                onChange={(e) => setCustomFrom(e.target.value)}
+                InputLabelProps={{ shrink: true }}
+                inputProps={{ max: customTo || todayInput() }}
+                sx={{ width: 170 }}
+              />
+              <TextField
+                type="date"
+                label="To"
+                value={customTo}
+                onChange={(e) => setCustomTo(e.target.value)}
+                InputLabelProps={{ shrink: true }}
+                inputProps={{ min: customFrom, max: todayInput() }}
+                sx={{ width: 170 }}
+              />
+              <Button variant="contained" onClick={applyCustomRange}>
+                Apply
+              </Button>
+            </Stack>
           )}
-        </div>
+        </Stack>
 
-        {/* All readings for this tank — paginated, date filter, export */}
-        <div className="mt-6">
-          <ReadingsTable tankId={id} title={`${tank.tankName} — Readings`} />
-        </div>
+        {chartError && (
+          <Alert severity="error" sx={{ mb: 2 }}>
+            {chartError}
+          </Alert>
+        )}
 
-      </div>
-    </div>
+        <ChartBox
+          height={320}
+          loading={chartLoading}
+          empty={chart.points.length === 0}
+          emptyText="No readings in this period"
+          emptyHint="Try a longer range, or check that the device is sending data"
+        >
+          <ResponsiveContainer width="100%" height="100%">
+            <ComposedChart data={chart.points}>
+              <defs>
+                <linearGradient id="flowAreaGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="5%" stopColor={primary} stopOpacity={0.25} />
+                  <stop offset="95%" stopColor={primary} stopOpacity={0} />
+                </linearGradient>
+              </defs>
+              <CartesianGrid
+                strokeDasharray="3 3"
+                vertical={false}
+                stroke={theme.palette.chart.grid}
+              />
+              <XAxis
+                dataKey="label"
+                tick={axisTick}
+                axisLine={false}
+                tickLine={false}
+                interval="preserveStartEnd"
+                minTickGap={24}
+              />
+              <YAxis
+                yAxisId="left"
+                tick={axisTick}
+                axisLine={false}
+                tickLine={false}
+                label={{
+                  value: FLOW_UNIT,
+                  angle: -90,
+                  position: "insideLeft",
+                  dx: -4,
+                  ...axisLabel,
+                }}
+              />
+              <YAxis
+                yAxisId="right"
+                orientation="right"
+                tick={axisTick}
+                axisLine={false}
+                tickLine={false}
+                label={{
+                  value: VOLUME_UNIT,
+                  angle: 90,
+                  position: "insideRight",
+                  dx: 4,
+                  ...axisLabel,
+                }}
+              />
+              <Tooltip content={<CustomTooltip />} />
+              <Legend wrapperStyle={{ fontSize: 12, paddingTop: 12 }} />
+              <Area
+                yAxisId="left"
+                type="monotone"
+                dataKey="flowAvg"
+                name="Flow Rate (avg)"
+                stroke={primary}
+                strokeWidth={2.5}
+                fill="url(#flowAreaGrad)"
+                dot={false}
+                activeDot={{ r: 5, fill: primary }}
+              />
+              <Line
+                yAxisId="right"
+                type="monotone"
+                dataKey="totalizer"
+                name="Totalizer"
+                stroke={success}
+                strokeWidth={2}
+                dot={false}
+                activeDot={{ r: 5, fill: success }}
+              />
+            </ComposedChart>
+          </ResponsiveContainer>
+        </ChartBox>
+      </SectionCard>
+
+      {/* All readings for this tank — paginated, date filter, export */}
+      <Box sx={{ mt: 3 }}>
+        <ReadingsTable tankId={id} title={`${tank.tankName} — Readings`} />
+      </Box>
+    </Box>
   );
 }

@@ -1,6 +1,8 @@
 import React from 'react';
 import { Navigate } from 'react-router-dom';
 import { decryptData } from '../Screens/localStorageUtils';
+import { useAppConfig } from '../context/AppConfigContext';
+import { ROUTES } from '../config/appConfig';
 
 import Dashboard    from '../Screens/Admin/Dashboard';
 import Master       from '../Screens/Admin/Master';
@@ -15,17 +17,14 @@ import UserManagement from '../Screens/Admin/UserManagement';
 import IwcrcmStatus from '../Screens/Admin/IwcrcmStatus';
 
 import Login  from '../Screens/Auth/Login';
-import SignUp from '../Screens/Auth/SignUp';
 
 /**
  * Smart default redirect — sends each role to its own home screen
- * without an intermediate redirect.
+ * (home screens come from the server config).
  */
 const DefaultRedirect = () => {
-  const userData = decryptData();
-  const role = userData?.user?.role;
-  const to = role === 'control_room' ? '/admin/report' : '/admin/dashboard';
-  return <Navigate to={to} replace />;
+  const { homePathFor } = useAppConfig();
+  return <Navigate to={homePathFor(decryptData()?.user?.role)} replace />;
 };
 
 /**
@@ -37,35 +36,34 @@ const DefaultRedirect = () => {
  */
 const userRoutes = [
   // ── Default redirect (role-aware) ──────────────────────────────────
-  { path: '/admin/',  exact: true, component: <DefaultRedirect />, roles: null },
+  { path: ROUTES.adminRoot,  exact: true, component: <DefaultRedirect />, roles: null },
 
   // ── Admin-only screens ─────────────────────────────────────────────
-  { path: '/admin/dashboard', component: <Dashboard />,       roles: ['admin'] },
-  { path: '/admin/tanks',     component: <TankList />,        roles: ['admin'] },
+  { path: ROUTES.dashboard, component: <Dashboard />,       roles: ['admin'] },
+  { path: ROUTES.tanks,     component: <TankList />,        roles: ['admin'] },
 
   // ── Tank detail: both roles (control_room needs it for live monitor) ─
-  { path: '/admin/tanks/:id', component: <TankDetail />,      roles: ['admin', 'control_room'] },
+  { path: ROUTES.tankDetail(':id'), component: <TankDetail />, roles: ['admin', 'control_room'] },
 
   // ── Live Monitoring: both roles (control_room's primary screen) ────
-  { path: '/admin/report',    component: <Report />,          roles: ['admin', 'control_room'] },
+  { path: ROUTES.liveMonitor, component: <Report />,        roles: ['admin', 'control_room'] },
 
   // ── Reports: both roles ────────────────────────────────────────────
-  { path: '/admin/reports/daily',   component: <DailyReport />,   roles: ['admin', 'control_room'] },
-  { path: '/admin/reports/weekly',  component: <WeeklyReport />,  roles: ['admin', 'control_room'] },
-  { path: '/admin/reports/monthly', component: <MonthlyReport />, roles: ['admin', 'control_room'] },
+  { path: ROUTES.dailyReport,   component: <DailyReport />,   roles: ['admin', 'control_room'] },
+  { path: ROUTES.weeklyReport,  component: <WeeklyReport />,  roles: ['admin', 'control_room'] },
+  { path: ROUTES.monthlyReport, component: <MonthlyReport />, roles: ['admin', 'control_room'] },
 
   // ── Admin-only (data table + user management) ──────────────────────
-  { path: '/admin/data',  component: <Master />,         roles: ['admin'] },
-  { path: '/admin/users', component: <UserManagement />, roles: ['admin'] },
-  { path: '/admin/iwcrcm', component: <IwcrcmStatus />,  roles: ['admin'] },
+  { path: ROUTES.readings, component: <Master />,         roles: ['admin'] },
+  { path: ROUTES.users,    component: <UserManagement />, roles: ['admin'] },
+  { path: ROUTES.iwcrcm,   component: <IwcrcmStatus />,   roles: ['admin'] },
 
   // ── Profile: both roles ────────────────────────────────────────────
-  { path: '/admin/profile', component: <Profile />, roles: ['admin', 'control_room'] },
+  { path: ROUTES.profile, component: <Profile />, roles: ['admin', 'control_room'] },
 ];
 
 const authRoutes = [
-  { path: '/',        component: <Login /> },
-  { path: '/sign-up', component: <SignUp /> },
+  { path: ROUTES.login, component: <Login /> },
 ];
 
 export { userRoutes, authRoutes };

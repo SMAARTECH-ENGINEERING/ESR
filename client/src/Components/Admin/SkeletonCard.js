@@ -1,35 +1,26 @@
 import React from "react";
+import { Box, Card, Skeleton, Stack } from "@mui/material";
 
+// Placeholder shown while the tank cards are loading
 function SkeletonCard() {
   return (
-    <div className="bg-white/70 backdrop-blur-md border border-blue-100 rounded-2xl shadow-md overflow-hidden animate-pulse">
-      
-      {/* Image Skeleton */}
-      <div className="h-20 w-full bg-gray-200" />
-
-      {/* Content */}
-      <div className="p-3 space-y-3">
-        
-        {/* Title */}
-        <div className="h-3 w-2/3 bg-gray-200 rounded" />
-
-        {/* Location */}
-        <div className="h-2 w-1/2 bg-gray-200 rounded" />
-
-        {/* Icons */}
-        <div className="grid grid-cols-5 gap-2 mt-3">
-          {Array.from({ length: 5 }).map((_, i) => (
-            <div key={i} className="h-4 w-4 bg-gray-200 rounded-full" />
+    <Card variant="outlined">
+      <Skeleton variant="rectangular" height={6} />
+      <Box sx={{ p: 2 }}>
+        <Skeleton variant="rounded" width={72} height={22} sx={{ mb: 1.5 }} />
+        <Skeleton width="66%" />
+        <Skeleton width="50%" sx={{ mb: 1.5 }} />
+        <Stack direction="row" spacing={1} sx={{ mb: 1.5 }}>
+          {Array.from({ length: 3 }).map((_, i) => (
+            <Skeleton key={i} variant="rounded" height={48} sx={{ flex: 1 }} />
           ))}
-        </div>
-
-        {/* Footer */}
-        <div className="flex justify-between items-center mt-2">
-          <div className="h-2 w-10 bg-gray-200 rounded" />
-          <div className="h-5 w-12 bg-gray-200 rounded-lg" />
-        </div>
-      </div>
-    </div>
+        </Stack>
+        <Stack direction="row" justifyContent="space-between" alignItems="center">
+          <Skeleton width={60} />
+          <Skeleton variant="rounded" width={64} height={28} />
+        </Stack>
+      </Box>
+    </Card>
   );
 }
 

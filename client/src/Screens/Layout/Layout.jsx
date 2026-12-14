@@ -1,42 +1,39 @@
 import React, { useEffect, useState } from 'react';
+import { Box, useMediaQuery } from '@mui/material';
+import { useTheme } from '@mui/material/styles';
 import Sidebar from './Sidebar';
 import Navbar from './Navbar';
 import Footer from './Footer';
+import { LAYOUT } from '../../config/appConfig';
 
 const Layout = ({ children }) => {
-  const [isSidebarOpen, setSidebarOpen] = useState(window.innerWidth >= 768);
-  const [isSmallScreen, setIsSmallScreen] = useState(window.innerWidth < 768);
+  const theme = useTheme();
+  const isDesktop = useMediaQuery(theme.breakpoints.up('md'));
+  const [isSidebarOpen, setSidebarOpen] = useState(isDesktop);
 
-  const toggleSidebar = () => {
-    setSidebarOpen(!isSidebarOpen);
-  };
+  // Open by default on desktop, closed (overlay) on small screens
+  useEffect(() => { setSidebarOpen(isDesktop); }, [isDesktop]);
 
-  useEffect(() => {
-    const handleResize = () => {
-      const isBelow768 = window.innerWidth < 768;
-      setIsSmallScreen(isBelow768);
-      setSidebarOpen(!isBelow768); // Initially open only if above 768px
-    };
-
-    window.addEventListener('resize', handleResize);
-    handleResize();
-
-    return () => window.removeEventListener('resize', handleResize);
-  }, []);
+  const toggleSidebar = () => setSidebarOpen((open) => !open);
 
   return (
-    <div className="flex bg-[#f2f6fc] min-h-screen">
-      <Sidebar isOpen={isSidebarOpen} toggleSidebar={toggleSidebar} />
-      <div
-        className={`flex-1 transform transition-transform duration-300 ${
-          isSidebarOpen && !isSmallScreen ? 'ml-[17rem] mr-[15px]' : 'mx-[15px]'
-        }`}
+    <Box sx={{ display: 'flex', minHeight: '100vh', bgcolor: 'background.default' }}>
+      <Sidebar isOpen={isSidebarOpen} isDesktop={isDesktop} toggleSidebar={toggleSidebar} />
+      <Box
+        sx={{
+          flexGrow: 1,
+          minWidth: 0,
+          display: 'flex',
+          flexDirection: 'column',
+          ml: isSidebarOpen && isDesktop ? `${LAYOUT.drawerWidth}px` : 0,
+          transition: theme.transitions.create('margin-left', { duration: theme.transitions.duration.standard }),
+        }}
       >
         <Navbar toggleSidebar={toggleSidebar} />
-        <main className="py-4 mt-4">{children}</main>
+        <Box component="main" sx={{ flexGrow: 1, p: { xs: 2, md: 3 } }}>{children}</Box>
         <Footer />
-      </div>
-    </div>
+      </Box>
+    </Box>
   );
 };
 
